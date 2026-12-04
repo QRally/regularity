@@ -1,0 +1,806 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Regularity Navigator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira:wght@400;500;600&display=swap">
+<style>
+/* Layout: navigator's one-screen instrument. Run = rally clock, "should be at" hero, mark-and-check; Table = time-at-distance schedule; Setup = speed table, calibration, clock sync.
+   Dark cockpit by default for night sections, "Day" for sunlight, "Map light" red mode to protect night vision. Single committed look per mode. */
+:root{
+  --bg:#0c1014; --panel:#141a20; --panel2:#1c242c; --line:#2a343e; --fg:#e9eef2; --dim:#8a98a5;
+  --accent:#f2c230; --early:#4fb3ff; --late:#ff6a4d; --ok:#3fd68a; --sheet:#ffffff;
+  --f-num:"Saira Condensed","Roboto Condensed","Arial Narrow",sans-serif;
+  --f-ui:"Saira",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:dark;
+}
+:root[data-mode="day"]{
+  --bg:#eef1f3; --panel:#fff; --panel2:#e2e7eb; --line:#c3ccd3; --fg:#06090c; --dim:#4b5966;
+  --accent:#8a5a00; --early:#0058b8; --late:#c42a10; --ok:#0b7a43; color-scheme:light;
+}
+:root[data-mode="red"]{
+  --bg:#000; --panel:#0d0202; --panel2:#180505; --line:#3a0d0d; --fg:#ff5a4a; --dim:#a8352b;
+  --accent:#ff7a5c; --early:#ff9a80; --late:#ff2a14; --ok:#ff6a50;
+}
+html{height:100%;box-sizing:border-box}
+*,*::before,*::after{box-sizing:inherit}
+body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 var(--f-ui);-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+#app{height:100%;display:flex;flex-direction:column;max-width:1000px;margin:0 auto}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;align-items:center;gap:8px;padding-block:10px 6px;flex-wrap:wrap}
+.brand{font-family:var(--f-num);font-weight:700;font-size:18px;letter-spacing:.12em;margin-right:auto;display:flex;align-items:center;gap:8px;min-width:0}
+.brand svg{flex:none}
+.brand span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 9px;border-radius:999px;border:1px solid var(--line);color:var(--dim);white-space:nowrap;background:none;cursor:pointer}
+.pill.sample{background:var(--accent);color:var(--bg);border-color:var(--accent);cursor:default}
+main{flex:1;min-height:0;overflow:auto}
+.view{padding-block:6px 20px;display:grid;gap:10px;align-content:start}
+nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:var(--panel);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{background:none;border:0;border-top:3px solid transparent;padding:12px 4px 14px;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);cursor:pointer}
+nav button[aria-selected="true"]{color:var(--fg);border-top-color:var(--accent)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-weight:600;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:34px;padding:0 10px;font-size:13px;border-radius:8px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
+.card h2{font-family:var(--f-num);font-weight:600;font-size:19px;letter-spacing:.05em;text-transform:uppercase;margin:0 0 6px}
+.card p{margin:0 0 10px;color:var(--dim)}
+.card p b{color:var(--fg)}
+
+/* run */
+.clockrow{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.rclock{font-family:var(--f-num);font-variant-numeric:tabular-nums;font-weight:600;font-size:clamp(34px,10vw,60px);line-height:.95}
+.rclock small{font-size:.5em;color:var(--dim)}
+.elapsed{text-align:right}
+.elapsed .v{font-family:var(--f-num);font-variant-numeric:tabular-nums;font-weight:600;font-size:clamp(28px,8vw,48px);line-height:.95}
+.hero{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 14px 12px}
+.hero .big{font-family:var(--f-num);font-variant-numeric:tabular-nums;font-weight:700;font-size:clamp(84px,27vw,180px);line-height:.88;color:var(--accent);display:flex;align-items:baseline;justify-content:center;gap:.12em}
+.hero .big small{font-size:.26em;color:var(--dim);font-weight:600;letter-spacing:.05em}
+.hero .row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.speeds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.speeds>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:0}
+.speeds b{display:block;font-family:var(--f-num);font-variant-numeric:tabular-nums;font-weight:600;font-size:clamp(24px,7vw,36px);line-height:1.05}
+.speeds small{color:var(--dim);font-size:13px}
+.mark{display:grid;grid-template-columns:1fr;gap:8px}
+#bMark{min-height:72px;font-family:var(--f-num);font-size:30px;letter-spacing:.14em;border-radius:14px}
+.entry{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:end}
+.entry label{display:grid;gap:4px}
+.entry input{min-height:56px;border-radius:12px;border:2px solid var(--accent);background:var(--panel2);padding:0 12px;font-family:var(--f-num);font-size:32px;font-variant-numeric:tabular-nums;width:100%;min-width:0}
+.result{border-radius:16px;border:1px solid var(--line);background:var(--panel);padding:10px 14px 12px;text-align:center}
+.result.late{border-color:var(--late);background:color-mix(in srgb,var(--late) 14%,var(--panel))}
+.result.early{border-color:var(--early);background:color-mix(in srgb,var(--early) 14%,var(--panel))}
+.result.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--panel))}
+.result .err{font-family:var(--f-num);font-variant-numeric:tabular-nums;font-weight:700;font-size:clamp(56px,17vw,110px);line-height:.95}
+.result.late .err{color:var(--late)} .result.early .err{color:var(--early)} .result.ok .err{color:var(--ok)}
+.result .word{font-family:var(--f-num);font-weight:700;letter-spacing:.2em;font-size:20px}
+.result .adv{color:var(--dim);margin-top:4px}
+.result .adv b{color:var(--fg);font-family:var(--f-num);font-size:20px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:600;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{font-family:var(--f-num);font-size:19px;padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td.late{color:var(--late)} td.early{color:var(--early)} td.ok{color:var(--ok)}
+tr.sc td{color:var(--accent)}
+tr.now td{background:var(--panel2);box-shadow:inset 3px 0 0 var(--accent)}
+.empty{color:var(--dim);padding:6px 0}
+.done{font-family:var(--f-num);font-size:22px;text-align:center;color:var(--ok)}
+
+/* setup */
+#v-setup{grid-template-columns:repeat(auto-fit,minmax(290px,1fr));align-items:start}
+.field{display:grid;gap:4px;margin-bottom:10px}
+.field>span{font-weight:500}
+.field input,.field select,.sp input{min-height:42px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);padding:0 10px;width:100%;min-width:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:8px 12px;min-height:38px;font-weight:600;cursor:pointer;color:var(--dim)}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.sp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;gap:6px;align-items:center;margin-bottom:6px}
+.sp .x{min-height:40px;border-radius:9px;border:1px solid var(--line);background:none;cursor:pointer;color:var(--dim)}
+.sphead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;gap:6px}
+.msg{font-size:13px;color:var(--late);min-height:1.2em;margin:4px 0 0}
+.msg.good{color:var(--ok)}
+.offset{font-family:var(--f-num);font-size:30px;font-variant-numeric:tabular-nums}
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.imp{grid-column:1/-1}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-block:10px}
+.thumbs:empty{display:none}
+.thumb{border:2px solid var(--line);border-radius:10px;background:var(--panel2);padding:4px;cursor:pointer;display:grid;gap:4px;text-align:left;font-size:12px;color:var(--dim);min-width:0;position:relative}
+.thumb img{width:100%;aspect-ratio:3/4;object-fit:contain;background:var(--sheet);border-radius:6px;display:block}
+.thumb[aria-pressed="true"]{border-color:var(--accent);color:var(--fg)}
+.thumb[aria-pressed="true"]::after{content:"✓";position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:13px}
+.thumb span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.thumb em{font-style:normal;color:var(--accent);font-weight:600}
+#impText{width:100%;border-radius:9px;border:1px solid var(--line);background:var(--panel2);padding:8px 10px;min-height:130px;margin-top:10px;font:14px/1.4 var(--f-ui);resize:vertical}
+.busy{display:flex;align-items:center;gap:10px;color:var(--fg);font-weight:500}
+.busy i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.draft{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;display:grid;gap:10px}
+.draft h3{font-family:var(--f-num);font-weight:600;font-size:18px;letter-spacing:.05em;text-transform:uppercase;margin:0}
+td.src{text-align:left;font-family:var(--f-ui);font-size:13px;white-space:normal;color:var(--dim);min-width:12em}
+.warn{margin:0;padding-left:18px;color:var(--accent);display:grid;gap:4px;font-size:14px}
+.warn:empty{display:none}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:40;background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:10px;max-width:min(92vw,480px);font-weight:500}
+@media (max-width:520px){
+  td{font-size:16px;padding:6px 4px} th{letter-spacing:.04em;padding:6px 4px}
+}
+@media (min-width:760px){
+  #v-run{grid-template-columns:1.15fr 1fr;grid-template-areas:"clock clock" "hero res" "speeds mark" "hist hist"}
+  .clockrow{grid-area:clock}.hero{grid-area:hero}.speeds{grid-area:speeds}.mark{grid-area:mark}#resWrap{grid-area:res}#histCard{grid-area:hist}
+  .hero .big{font-size:clamp(84px,13vw,170px)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div id="app">
+  <header class="gut">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 13 L17 8" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"/><rect x="9" y="1" width="6" height="3" rx="1" fill="currentColor"/></svg>
+      <span id="secName">REGULARITY</span>
+    </div>
+    <span class="pill sample" id="pillSample" hidden>Sample section</span>
+    <button class="pill" id="bMode" type="button">Night</button>
+    <button class="pill" id="bSound" type="button" aria-pressed="false">Beeps off</button>
+  </header>
+
+  <main id="main">
+    <!-- RUN -->
+    <section id="v-run" class="view gut" aria-label="Run">
+      <div class="clockrow">
+        <div><div class="lbl">Rally time</div><div class="rclock" id="rClock">--:--:--</div></div>
+        <div class="elapsed"><div class="lbl" id="elLbl">Elapsed</div><div class="v" id="elapsed">0:00.0</div></div>
+      </div>
+
+      <div class="hero">
+        <div class="row"><span class="lbl" id="heroLbl">You should be at</span><span class="lbl" id="startLbl"></span></div>
+        <div class="big"><span id="ideal">0.00</span><small id="idealU">mi</small></div>
+        <div class="row"><span class="lbl" id="heroSub">Ideal trip reading, corrected for calibration</span></div>
+        <div class="btnrow" id="manualRow" hidden style="margin-top:8px"><button class="btn primary" id="bStartNow" type="button" style="flex:1">Start section now</button></div>
+        <div id="doneMsg" class="done" hidden></div>
+      </div>
+
+      <div class="speeds">
+        <div><span class="lbl">Set average</span><b id="curSpd">–</b><small id="curRange"></small></div>
+        <div><span class="lbl">Next speed change</span><b id="nextSpd">–</b><small id="nextIn"></small></div>
+      </div>
+
+      <div class="mark">
+        <button class="btn primary" id="bMark" type="button">MARK</button>
+        <form class="entry" id="entry" hidden autocomplete="off">
+          <label for="tripIn"><span class="lbl" id="markLbl">Trip reading at mark</span>
+            <input id="tripIn" inputmode="decimal" placeholder="Type reading" aria-describedby="markLbl entryMsg"></label>
+          <button class="btn primary" type="submit" style="min-height:56px">Check</button>
+          <button class="btn ghost" type="button" id="bCancel" style="min-height:56px">Cancel</button>
+          <p class="msg" id="entryMsg" role="alert" style="grid-column:1/-1;margin:0;font-size:15px"></p>
+        </form>
+        <p class="lbl" style="margin:0;letter-spacing:.06em;text-transform:none;font-weight:500">Tap MARK as you pass a tulip or check point (or press Space), then type the trip meter reading. The time is taken at the tap.</p>
+      </div>
+
+      <div id="resWrap">
+        <div class="result" id="result">
+          <div class="lbl">Last check</div>
+          <div class="err" id="resErr">–</div>
+          <div class="word" id="resWord">NO CHECKS YET</div>
+          <div class="adv" id="resAdv">Your first check will show how early or late you are.</div>
+        </div>
+      </div>
+
+      <div class="card" id="histCard">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>Checks</h2><button class="btn sm ghost" id="bClear" type="button">Clear checks</button></div>
+        <div class="tablewrap"><table><thead><tr><th>Trip</th><th>Official</th><th>Time</th><th>Ideal</th><th>Error</th></tr></thead><tbody id="hist"></tbody></table></div>
+        <div class="empty" id="histEmpty" hidden>No checks yet on this section.</div>
+      </div>
+    </section>
+
+    <!-- TABLE -->
+    <section id="v-table" class="view gut" aria-label="Time table" hidden>
+      <div class="card">
+        <h2>Time at distance</h2>
+        <p>Ideal elapsed time and rally time for every interval of the section. Speed changes are highlighted.</p>
+        <div class="btnrow" style="align-items:center">
+          <div class="seg" id="intSeg" role="group" aria-label="Interval"></div>
+          <button class="btn sm" id="bCopy" type="button">Copy as CSV</button>
+          <button class="btn sm" id="bSave" type="button" hidden>Save CSV</button>
+        </div>
+      </div>
+      <div class="card tablewrap"><table><thead><tr><th>Distance</th><th id="thTrip" hidden>Trip reads</th><th>Elapsed</th><th>Rally time</th><th>Average</th></tr></thead><tbody id="tt"></tbody></table></div>
+    </section>
+
+    <!-- SETUP -->
+    <section id="v-setup" class="view gut" aria-label="Setup" hidden>
+      <div class="card imp" id="impCard" hidden>
+        <h2>Import from road book</h2>
+        <p>Add photos or a PDF of the road book pages with the speed table, or paste its text. Claude reads the averages and speed changes. You check them here before they replace the current section.</p>
+        <div class="btnrow">
+          <label class="btn primary" for="impFile" id="impFileLbl">Add photos or PDF</label>
+          <input type="file" id="impFile" class="vh" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.pdf">
+          <button class="btn" id="bPaste" type="button" aria-expanded="false">Paste text</button>
+        </div>
+        <label for="impText" class="vh">Road book text</label>
+        <textarea id="impText" hidden placeholder="Paste the speed table or regularity instructions, e.g.&#10;Regularity 3 start. Average 30 mph.&#10;Tulip 9 at 1.85: SC 24 mph&#10;Tulip 15 at 3.40: SC 28 mph"></textarea>
+        <div class="thumbs" id="thumbs"></div>
+        <p class="lbl" id="impInfo" style="margin:0 0 10px;text-transform:none;letter-spacing:.02em;font-weight:500"></p>
+        <div class="btnrow" style="align-items:center">
+          <button class="btn primary" id="bRead" type="button" disabled>Read speed table</button>
+          <button class="btn ghost" id="bStopRead" type="button" hidden>Stop</button>
+          <button class="btn sm ghost" id="bImpClear" type="button" hidden>Remove pages</button>
+          <span class="busy" id="impBusy" hidden><i aria-hidden="true"></i><span id="impBusyTxt">Reading…</span></span>
+        </div>
+        <p class="msg" id="impMsg" role="status"></p>
+
+        <div class="draft" id="draft" hidden>
+          <h3>Check before using</h3>
+          <label class="field" id="dSelRow" hidden><span>Sections found</span><select id="dSel"></select></label>
+          <div class="two">
+            <label class="field"><span>Name</span><input id="dName" maxlength="40"></label>
+            <label class="field"><span>Units</span><select id="dUnit"><option value="mi">Miles / mph</option><option value="km">Kilometres / km/h</option></select></label>
+          </div>
+          <div class="two">
+            <label class="field"><span>Length</span><input id="dLen" inputmode="decimal" placeholder="Required"></label>
+            <label class="field"><span>Start time (optional)</span><input id="dStart" type="time" step="1"></label>
+          </div>
+          <div class="tablewrap"><table><thead><tr><th>From</th><th>Average</th><th>Read from</th></tr></thead><tbody id="dRows"></tbody></table></div>
+          <p class="lbl" id="dNotes" style="margin:0;text-transform:none;letter-spacing:.02em;font-weight:500"></p>
+          <ul class="warn" id="dWarn"></ul>
+          <div class="btnrow"><button class="btn primary" id="bUse" type="button">Use this section</button><button class="btn ghost" id="bDiscard" type="button">Discard</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Section</h2>
+        <label class="field"><span>Name</span><input id="fName" maxlength="40"></label>
+        <div class="two">
+          <label class="field"><span>Units</span><select id="fUnit"><option value="mi">Miles / mph</option><option value="km">Kilometres / km/h</option></select></label>
+          <label class="field"><span>Length</span><input id="fLen" inputmode="decimal"></label>
+        </div>
+        <div class="field"><span>Start</span>
+          <div class="seg" id="startSeg" role="group" aria-label="Start mode">
+            <button type="button" data-v="scheduled">Scheduled time</button><button type="button" data-v="manual">Tap to start</button>
+          </div>
+        </div>
+        <label class="field" id="startTimeF"><span>Start time (rally clock)</span><input id="fStart" type="time" step="1"></label>
+        <div class="btnrow"><button class="btn sm ghost" id="bNew" type="button">New blank section</button><button class="btn sm ghost" id="bSample" type="button">Load sample</button></div>
+      </div>
+
+      <div class="card">
+        <h2>Speed table</h2>
+        <p>Each row starts a new set average at that distance. The first row must be at 0.</p>
+        <div class="sphead"><span class="lbl">From distance</span><span class="lbl" id="spdHead">Average mph</span><span></span></div>
+        <div id="spList"></div>
+        <button class="btn sm" id="bAddSp" type="button">Add speed change</button>
+        <p class="msg" id="spMsg"></p>
+      </div>
+
+      <div class="card">
+        <h2>Trip calibration</h2>
+        <p>Run the organisers' calibration section, then enter the official distance and what your trip meter showed. Every reading you check is corrected by this factor.</p>
+        <div class="two">
+          <label class="field"><span>Official distance</span><input id="fOff" inputmode="decimal" placeholder="5.00"></label>
+          <label class="field"><span>Your trip showed</span><input id="fTrip" inputmode="decimal" placeholder="4.93"></label>
+        </div>
+        <div class="btnrow"><button class="btn sm primary" id="bCal" type="button">Apply factor</button><button class="btn sm ghost" id="bCalReset" type="button">Reset to 1.0000</button></div>
+        <p class="msg good" id="calMsg"></p>
+      </div>
+
+      <div class="card">
+        <h2>Rally clock</h2>
+        <p>Match this to the official clock. Tap <b>Sync on the minute</b> exactly as the official clock rolls over a whole minute.</p>
+        <div class="offset num" id="offTxt">+0.0 s</div>
+        <div class="btnrow" style="margin-block:8px">
+          <button class="btn sm" data-off="-1000" type="button">−1 s</button><button class="btn sm" data-off="-100" type="button">−0.1 s</button>
+          <button class="btn sm" data-off="100" type="button">+0.1 s</button><button class="btn sm" data-off="1000" type="button">+1 s</button>
+        </div>
+        <div class="btnrow"><button class="btn primary" id="bSync" type="button">Sync on the minute</button><button class="btn sm ghost" id="bOffReset" type="button">Use phone time</button></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="gut" role="tablist">
+    <button role="tab" data-v="run" aria-selected="true">Run</button>
+    <button role="tab" data-v="table" aria-selected="false">Table</button>
+    <button role="tab" data-v="setup" aria-selected="false">Setup</button>
+  </nav>
+</div>
+<div id="toast" hidden></div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const KEY = 'regnav.v1';
+const UI = {mi:{d:'mi',v:'mph'}, km:{d:'km',v:'km/h'}};
+
+function sampleState(){
+  const d = new Date(); const sod = d.getHours()*3600 + d.getMinutes()*60 + d.getSeconds();
+  const start = Math.floor((sod - 260) / 60) * 60; // started a few minutes ago so the sample is live
+  return {
+    sample:true, name:'Sample: Night Regularity 3', unit:'mi', length:9.80,
+    startMode:'scheduled', startSec:(start+86400)%86400, manualStart:null,
+    speeds:[{at:0,v:30},{at:1.85,v:24},{at:3.40,v:28},{at:6.15,v:22.5}],
+    cal:1.0142, offset:0, interval:0.1,
+    checks:[
+      {trip:0.48, cor:0.4868, el:59.6},
+      {trip:1.20, cor:1.2170, el:144.2},
+      {trip:1.85, cor:1.8763, el:226.9}
+    ]
+  };
+}
+function blankState(){
+  return {sample:false,name:'Section 1',unit:'mi',length:10,startMode:'manual',startSec:20*3600,manualStart:null,
+    speeds:[{at:0,v:30}],cal:1,offset:0,interval:0.1,checks:[]};
+}
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch(e) { S = null; }
+if (!S || !Array.isArray(S.speeds) || !S.speeds.length) S = sampleState();
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+function edited(){ if (S.sample){ S.sample=false; } save(); renderStatic(); }
+
+/* ---------- maths */
+function segs(){ return S.speeds.slice().sort((a,b)=>a.at-b.at); }
+function idealT(d){ // seconds to reach corrected distance d
+  const sp = segs(); let t = 0;
+  for (let i=0;i<sp.length;i++){ const a=sp[i].at, b=i+1<sp.length?sp[i+1].at:Infinity; if (d<=a) break; t += (Math.min(d,b)-a)/sp[i].v*3600; }
+  return t;
+}
+function idealD(t){
+  const sp = segs(); let rem = Math.max(0,t);
+  for (let i=0;i<sp.length;i++){ const a=sp[i].at, b=i+1<sp.length?sp[i+1].at:Infinity; const st=(b-a)/sp[i].v*3600; if (rem<=st) return a+rem/3600*sp[i].v; rem-=st; }
+  return 0;
+}
+function segAt(d){ const sp=segs(); let i=0; while(i+1<sp.length && sp[i+1].at<=d) i++; return {i, cur:sp[i], next:sp[i+1]||null}; }
+const now = () => Date.now() + (S.offset||0);
+function startEpoch(){
+  if (S.startMode==='manual') return S.manualStart;
+  const d = new Date(now()); d.setHours(0,0,0,0);
+  let e = d.getTime() + S.startSec*1000;
+  if (e - now() > 12*3600e3) e -= 86400e3; // a start "tomorrow" more than 12 h out means it was last night
+  return e;
+}
+
+/* ---------- formatting */
+const pad = n => String(n).padStart(2,'0');
+function fmtEl(s, dp=1){ const neg=s<0; s=Math.abs(s); const m=Math.floor(s/60); const r=s-m*60; const rs=r.toFixed(dp); const [ri,rf]=rs.split('.'); return (neg?'−':'')+m+':'+pad(+ri)+(rf?'.'+rf:''); }
+function fmtTod(ms, tenth){ const d=new Date(ms); let s=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); if(tenth) s+='<small>.'+Math.floor(d.getMilliseconds()/100)+'</small>'; return s; }
+function fmtSod(sec){ sec=((Math.round(sec)%86400)+86400)%86400; return pad(Math.floor(sec/3600))+':'+pad(Math.floor(sec%3600/60))+':'+pad(sec%60); }
+const fd = d => d.toFixed(2);
+const fv = v => (Math.round(v*10)/10).toFixed(1);
+function errParts(e){ if (Math.abs(e)<0.5) return {cls:'ok',word:'ON TIME',txt:(e>=0?'+':'−')+Math.abs(e).toFixed(1)}; return e>0?{cls:'late',word:'LATE',txt:'+'+e.toFixed(1)}:{cls:'early',word:'EARLY',txt:'−'+Math.abs(e).toFixed(1)}; }
+
+/* ---------- views */
+let view='run';
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{
+  view=b.dataset.v; document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  ['run','table','setup'].forEach(v=>$('v-'+v).hidden = v!==view);
+  if (view==='table') renderTable(); if (view==='setup') renderSetup();
+}));
+
+/* ---------- modes + sound */
+const modes=['night','day','red'], modeNames={night:'Night',day:'Day',red:'Map light'};
+let mode='night'; try{ mode=localStorage.getItem(KEY+'.mode')||'night'; }catch(e){}
+function applyMode(){ if(mode==='night') document.documentElement.removeAttribute('data-mode'); else document.documentElement.dataset.mode=mode; $('bMode').textContent=modeNames[mode]; }
+$('bMode').addEventListener('click',()=>{ mode=modes[(modes.indexOf(mode)+1)%3]; try{localStorage.setItem(KEY+'.mode',mode);}catch(e){} applyMode(); });
+applyMode();
+let ac=null, sound=false;
+$('bSound').addEventListener('click',()=>{
+  sound=!sound; $('bSound').textContent=sound?'Beeps on':'Beeps off'; $('bSound').setAttribute('aria-pressed',sound);
+  if (sound && !ac){ try{ ac=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if (sound) beep(880,.08);
+});
+function beep(f,dur){ if(!sound||!ac) return; const o=ac.createOscillator(), g=ac.createGain(); o.frequency.value=f; o.connect(g); g.connect(ac.destination); const t=ac.currentTime; g.gain.setValueAtTime(.25,t); g.gain.exponentialRampToValueAtTime(.001,t+dur); o.start(t); o.stop(t+dur+.02); }
+
+/* wake lock */
+let wl=null; async function lock(){ try{ if('wakeLock' in navigator && !wl){ wl=await navigator.wakeLock.request('screen'); wl.addEventListener('release',()=>{wl=null;}); } }catch(e){} }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) lock(); });
+document.addEventListener('pointerdown',lock,{once:true});
+
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.hidden=false; clearTimeout(toast.h); toast.h=setTimeout(()=>t.hidden=true,2600); }
+
+/* ---------- run */
+let markAt=null; // elapsed seconds frozen at MARK
+let lastBeepKey='';
+function tick(){
+  const n=now(); $('rClock').innerHTML=fmtTod(n,true); heroSub(0);
+  const se=startEpoch(); const u=UI[S.unit];
+  $('idealU').textContent=u.d;
+  $('manualRow').hidden = !(S.startMode==='manual' && !se);
+  if (!se){
+    $('elLbl').textContent='Elapsed'; $('elapsed').textContent='0:00.0'; $('ideal').textContent='0.00';
+    $('heroLbl').textContent='Waiting to start'; $('startLbl').textContent='Tap-to-start section'; $('doneMsg').hidden=true;
+    speedPanel(0,0); return;
+  }
+  const el=(n-se)/1000;
+  $('startLbl').textContent='Start '+fmtTod(se);
+  if (el<0){
+    $('elLbl').textContent='Starts in'; $('elapsed').textContent=fmtEl(-el);
+    $('heroLbl').textContent='At the start line'; $('ideal').textContent='0.00'; $('doneMsg').hidden=true;
+    const s=Math.ceil(-el); if (s<=5 && s>=1 && lastBeepKey!=='c'+s){ lastBeepKey='c'+s; beep(660,.12); }
+    speedPanel(0,0); return;
+  }
+  if (el<0.3 && lastBeepKey!=='go'+se){ lastBeepKey='go'+se; beep(1100,.4); }
+  $('elLbl').textContent='Elapsed'; $('elapsed').textContent=fmtEl(el);
+  const d=idealD(el);
+  const finT=idealT(S.length);
+  if (markAt!=null){
+    const md=Math.min(idealD(markAt),S.length);
+    $('heroLbl').textContent='At your mark, trip should read'; $('ideal').textContent=fd(md/S.cal); $('doneMsg').hidden=true; heroSub(md);
+  } else if (el>=finT){
+    $('heroLbl').textContent='Section complete'; $('ideal').textContent=fd(S.length/S.cal); heroSub(S.length);
+    $('doneMsg').hidden=false; $('doneMsg').textContent='Ideal arrival '+fmtEl(finT)+' after start, at '+fmtTod(se+finT*1000);
+  } else {
+    $('heroLbl').textContent='Your trip should read'; $('ideal').textContent=fd(d/S.cal); $('doneMsg').hidden=true; heroSub(d);
+  }
+  speedPanel(Math.min(d,S.length), el);
+}
+function heroSub(d){
+  $('heroSub').textContent = Math.abs(S.cal-1)<1e-6 ? 'Ideal trip meter reading'
+    : 'Official distance '+fd(d)+' '+UI[S.unit].d+' · trip factor '+S.cal.toFixed(4);
+}
+function speedPanel(d, el){
+  const u=UI[S.unit]; const s=segAt(d);
+  $('curSpd').textContent=fv(s.cur.v)+' '+u.v;
+  $('curRange').textContent='from '+fd(s.cur.at)+' '+u.d;
+  if (s.next && s.next.at < S.length){
+    $('nextSpd').textContent=fv(s.next.v)+' '+u.v;
+    const tIn=idealT(s.next.at)-el;
+    $('nextIn').textContent='at '+fd(s.next.at)+' '+u.d+' · in '+fmtEl(Math.max(0,tIn),0);
+    const k='sc'+s.next.at; if (tIn<=3 && tIn>0 && lastBeepKey!==k+Math.ceil(tIn)){ lastBeepKey=k+Math.ceil(tIn); beep(tIn<=1?1000:740,.1); }
+  } else { $('nextSpd').textContent='None'; $('nextIn').textContent='finish at '+fd(S.length)+' '+u.d; }
+}
+setInterval(tick,100);
+
+$('bStartNow').addEventListener('click',()=>{ S.manualStart=now(); S.checks=[]; edited(); tick(); beep(1100,.4); });
+
+function doMark(){
+  const se=startEpoch(); if(!se){ toast('Start the section first.'); return; }
+  const el=(now()-se)/1000; if (el<0){ toast('The section has not started yet.'); return; }
+  markAt=el; $('entry').hidden=false; $('bMark').hidden=true;
+  $('markLbl').textContent='Trip reading at '+fmtEl(el);
+  $('tripIn').value=''; $('entryMsg').textContent=''; $('tripIn').focus(); beep(900,.05); tick();
+}
+$('bMark').addEventListener('click',doMark);
+document.addEventListener('keydown',e=>{
+  if (e.code==='Space' && view==='run' && $('entry').hidden && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)){ e.preventDefault(); doMark(); }
+  if (e.key==='Escape' && !$('entry').hidden) cancelMark();
+});
+function cancelMark(){ markAt=null; $('entry').hidden=true; $('bMark').hidden=false; $('entryMsg').textContent=''; }
+$('bCancel').addEventListener('click',cancelMark);
+$('entry').addEventListener('submit',e=>{
+  e.preventDefault();
+  const trip=parseFloat($('tripIn').value.replace(',','.'));
+  if (!isFinite(trip)||trip<0){ $('entryMsg').textContent='Type your trip meter reading in the box first, for example 3.42.'; $('tripIn').focus(); return; }
+  const cor=trip*S.cal;
+  S.checks.push({trip, cor:+cor.toFixed(4), el:+markAt.toFixed(1)});
+  if (S.sample) S.sample=false;
+  save(); cancelMark(); renderResult(); renderHist(); renderStatic();
+});
+$('bClear').addEventListener('click',()=>{ if(!S.checks.length) return; const old=S.checks; S.checks=[]; save(); renderResult(); renderHist(); toastUndo(old); });
+function toastUndo(old){ const t=$('toast'); t.textContent=''; const sp=document.createElement('span'); sp.textContent='Checks cleared. '; const b=document.createElement('button'); b.textContent='Undo'; b.className='btn sm'; b.style.marginLeft='8px'; b.onclick=()=>{S.checks=old; save(); renderResult(); renderHist(); t.hidden=true;}; t.append(sp,b); t.hidden=false; clearTimeout(toast.h); toast.h=setTimeout(()=>t.hidden=true,5000); }
+
+function renderResult(){
+  const r=$('result'), c=S.checks[S.checks.length-1]; const u=UI[S.unit];
+  r.className='result';
+  if (!c){ $('resErr').textContent='–'; $('resWord').textContent='NO CHECKS YET'; $('resAdv').textContent='Your first check will show how early or late you are.'; return; }
+  const err=c.el-idealT(c.cor); const p=errParts(err);
+  r.classList.add(p.cls); $('resErr').textContent=p.txt+' s'; $('resWord').textContent=p.word;
+  // advice: average needed over the next whole unit to be back on schedule there
+  const tgt=Math.min(c.cor+1, S.length); const dist=tgt-c.cor;
+  const avail=idealT(tgt)-c.el; const adv=$('resAdv'); adv.textContent='';
+  if (dist<=0.01){ adv.textContent='At the end of the section.'; return; }
+  if (avail<=0){ adv.textContent='Too late to recover by '+fd(tgt)+' '+u.d+'. Drive at a safe maximum.'; return; }
+  const need=dist/avail*3600;
+  adv.append('Average ');
+  const b=document.createElement('b'); b.textContent=fv(need)+' '+u.v; adv.append(b);
+  adv.append(' to '+fd(tgt)+' '+u.d+' to be back on time (set '+fv(segAt(c.cor).cur.v)+').');
+}
+function renderHist(){
+  const tb=$('hist'); tb.textContent=''; $('histEmpty').hidden=S.checks.length>0;
+  S.checks.slice().reverse().forEach(c=>{
+    const it=idealT(c.cor), e=c.el-it, p=errParts(e); const tr=document.createElement('tr');
+    [fd(c.trip),fd(c.cor),fmtEl(c.el),fmtEl(it),p.txt+' s'].forEach((v,i)=>{ const td=document.createElement('td'); td.textContent=v; if(i===4) td.className=p.cls; tr.appendChild(td); });
+    tb.appendChild(tr);
+  });
+}
+
+/* ---------- table */
+const INTS={mi:[0.1,0.2,0.5,1],km:[0.1,0.25,0.5,1]};
+function tableRows(){
+  const iv=S.interval||0.1, rows=[]; const sp=segs();
+  const marks=new Set(); for(let k=0;k*iv<=S.length+1e-9;k++) marks.add(+(k*iv).toFixed(4));
+  sp.forEach(s=>{ if(s.at>0 && s.at<S.length) marks.add(+s.at.toFixed(4)); }); marks.add(+(+S.length).toFixed(4));
+  [...marks].sort((a,b)=>a-b).forEach(d=>{ const t=idealT(d); rows.push({d,t,v:segAt(d).cur.v,sc:sp.some(s=>s.at>0&&Math.abs(s.at-d)<1e-6)}); });
+  return rows;
+}
+function renderTable(){
+  const seg=$('intSeg'); seg.textContent='';
+  INTS[S.unit].forEach(v=>{ const b=document.createElement('button'); b.type='button'; b.textContent=v+' '+UI[S.unit].d; b.setAttribute('aria-pressed',Math.abs((S.interval||0.1)-v)<1e-9); b.onclick=()=>{S.interval=v; save(); renderTable();}; seg.appendChild(b); });
+  const tb=$('tt'); tb.textContent=''; const se=startEpoch(); const u=UI[S.unit];
+  const el=se?(now()-se)/1000:-1; let nowMarked=false;
+  const showTrip=Math.abs(S.cal-1)>1e-6; $('thTrip').hidden=!showTrip;
+  tableRows().forEach(r=>{
+    const tr=document.createElement('tr'); if(r.sc) tr.className='sc';
+    if(!nowMarked && el>=0 && r.t>=el){ tr.classList.add('now'); nowMarked=true; }
+    const tod = se ? fmtTod(se+r.t*1000) : (S.startMode==='manual'?'–':fmtSod(S.startSec+r.t));
+    const cells=[fd(r.d)+(r.sc?' SC':'')]; if(showTrip) cells.push(fd(r.d/S.cal));
+    cells.push(fmtEl(r.t), tod, fv(r.v)+' '+u.v);
+    cells.forEach(v=>{ const td=document.createElement('td'); td.textContent=v; tr.appendChild(td); });
+    tb.appendChild(tr);
+  });
+}
+function csv(){
+  const se=startEpoch(); const u=UI[S.unit];
+  const lines=['distance_'+u.d+',trip_reads,elapsed,rally_time,average_'+u.v.replace('/','_')+',speed_change'];
+  tableRows().forEach(r=>{ const tod=se?fmtTod(se+r.t*1000):(S.startMode==='manual'?'':fmtSod(S.startSec+r.t)); lines.push([fd(r.d),fd(r.d/S.cal),fmtEl(r.t),tod,fv(r.v),r.sc?'yes':''].join(',')); });
+  return lines.join('\n');
+}
+$('bCopy').addEventListener('click',async()=>{ try{ await navigator.clipboard.writeText(csv()); toast('Time table copied as CSV.'); }catch(e){ toast('Copy was blocked here. Use Save CSV instead.'); } });
+let downloads=null;
+(async()=>{ try{ downloads=await window.claude?.use?.('downloads'); }catch(e){} if(downloads) $('bSave').hidden=false; })();
+$('bSave').addEventListener('click',async()=>{
+  if(!downloads) return;
+  const fname=(S.name||'section').replace(/[^A-Za-z0-9 _.-]/g,'').trim().replace(/\s+/g,'_')+'_time_table.csv';
+  try{ await downloads.save({filename:fname,data:csv()}); toast('Saved '+fname); }catch(e){ toast('The file was not saved.'); }
+});
+
+/* ---------- setup */
+function renderSetup(){
+  $('fName').value=S.name; $('fUnit').value=S.unit; $('fLen').value=fd(+S.length);
+  $('fStart').value=fmtSod(S.startSec);
+  document.querySelectorAll('#startSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.startMode));
+  $('startTimeF').hidden=S.startMode!=='scheduled';
+  $('spdHead').textContent='Average '+UI[S.unit].v;
+  renderSp(); renderOff();
+  $('calMsg').textContent='Current factor '+S.cal.toFixed(4)+' ('+((S.cal-1)*100>=0?'+':'')+((S.cal-1)*100).toFixed(2)+'%)';
+}
+function renderSp(){
+  const l=$('spList'); l.textContent='';
+  S.speeds.forEach((s,i)=>{
+    const row=document.createElement('div'); row.className='sp';
+    const a=document.createElement('input'); a.inputMode='decimal'; a.value=fd(s.at); a.id='spA'+i; a.setAttribute('aria-label','From distance, row '+(i+1)); if(i===0) a.disabled=true;
+    const v=document.createElement('input'); v.inputMode='decimal'; v.value=fv(s.v); v.id='spV'+i; v.setAttribute('aria-label','Average speed, row '+(i+1));
+    const x=document.createElement('button'); x.type='button'; x.className='x'; x.textContent='✕'; x.setAttribute('aria-label','Remove row '+(i+1)); x.disabled=i===0; x.style.visibility=i===0?'hidden':'visible';
+    a.addEventListener('change',()=>{ const n=parseFloat(a.value.replace(',','.')); if(!(n>0)){ $('spMsg').textContent='A speed change needs a distance greater than 0.'; a.value=fd(s.at); return; } s.at=n; $('spMsg').textContent=''; S.speeds.sort((p,q)=>p.at-q.at); edited(); renderSp(); });
+    v.addEventListener('change',()=>{ const n=parseFloat(v.value.replace(',','.')); if(!(n>0&&n<300)){ $('spMsg').textContent='Average speed must be between 0 and 300.'; v.value=fv(s.v); return; } s.v=n; $('spMsg').textContent=''; edited(); });
+    x.addEventListener('click',()=>{ S.speeds.splice(i,1); edited(); renderSp(); });
+    row.append(a,v,x); l.appendChild(row);
+  });
+}
+$('bAddSp').addEventListener('click',()=>{ const last=S.speeds[S.speeds.length-1]; const at=Math.min(+(last.at+1).toFixed(2), Math.max(S.length-0.01,last.at+0.01)); S.speeds.push({at,v:last.v}); edited(); renderSp(); const i=S.speeds.length-1; $('spA'+i)?.focus(); });
+$('fName').addEventListener('input',()=>{ S.name=$('fName').value; edited(); });
+$('fUnit').addEventListener('change',()=>{ S.unit=$('fUnit').value; S.interval=0.1; edited(); renderSetup(); });
+$('fLen').addEventListener('change',()=>{ const n=parseFloat($('fLen').value.replace(',','.')); if(n>0){ S.length=n; edited(); } else { $('fLen').value=fd(+S.length); toast('Length must be more than 0.'); } });
+$('fStart').addEventListener('change',()=>{ const p=$('fStart').value.split(':').map(Number); if(p.length>=2 && p.every(isFinite)){ S.startSec=p[0]*3600+p[1]*60+(p[2]||0); edited(); } });
+document.querySelectorAll('#startSeg button').forEach(b=>b.addEventListener('click',()=>{ S.startMode=b.dataset.v; if(S.startMode==='manual') S.manualStart=null; edited(); renderSetup(); }));
+$('bCal').addEventListener('click',()=>{
+  const o=parseFloat($('fOff').value.replace(',','.')), t=parseFloat($('fTrip').value.replace(',','.'));
+  if(!(o>0&&t>0)){ $('calMsg').className='msg'; $('calMsg').textContent='Enter both distances to work out the factor.'; return; }
+  S.cal=o/t; edited(); $('calMsg').className='msg good';
+  $('calMsg').textContent='Factor '+S.cal.toFixed(4)+' applied. Your trip reads '+Math.abs((1-t/o)*100).toFixed(2)+'% '+(t<o?'short':'long')+'.';
+});
+$('bCalReset').addEventListener('click',()=>{ S.cal=1; edited(); renderSetup(); });
+function renderOff(){ const o=(S.offset||0)/1000; $('offTxt').textContent=(o>=0?'+':'−')+Math.abs(o).toFixed(1)+' s against phone time'; }
+document.querySelectorAll('[data-off]').forEach(b=>b.addEventListener('click',()=>{ S.offset=(S.offset||0)+(+b.dataset.off); save(); renderOff(); }));
+$('bSync').addEventListener('click',()=>{
+  const real=Date.now(); const m=60000; const target=Math.round(real/m)*m; // nearest whole minute
+  S.offset=target-real; save(); renderOff(); beep(1000,.15);
+  toast('Rally clock set to '+fmtTod(target)+' at your tap.');
+});
+$('bOffReset').addEventListener('click',()=>{ S.offset=0; save(); renderOff(); });
+$('bNew').addEventListener('click',()=>{ S=blankState(); save(); renderAll(); renderSetup(); toast('Blank section ready. Set the speed table and start.'); });
+$('bSample').addEventListener('click',()=>{ S=sampleState(); save(); renderAll(); renderSetup(); toast('Sample section loaded.'); });
+
+/* ---------- road book import */
+let sampleFn=null, imgLimits=null, items=[], ctl=null, draftData=null;
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const KW=/(average|avg\.?\s|speed|mph|km\/?h|regularity|\bSC\b)/i;
+const maxImgs=()=>imgLimits?imgLimits.maxCount:Infinity;
+const selCount=()=>items.filter(i=>i.sel).length;
+function impMsg(t,good){ $('impMsg').textContent=t||''; $('impMsg').className='msg'+(good?' good':''); }
+function busy(t){ $('impBusy').hidden=!t; if(t) $('impBusyTxt').textContent=t; }
+
+(async()=>{
+  try{ sampleFn=await window.claude?.use?.('sample'); }catch(e){}
+  if(!sampleFn) return;
+  try{ imgLimits=(await sampleFn.limits())?.images||null; }catch(e){ imgLimits=null; }
+  if(!imgLimits){ $('impFileLbl').textContent='Add PDF'; $('impFile').accept='application/pdf,.pdf'; }
+  $('impCard').hidden=false; renderThumbs();
+})();
+
+function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('load')); document.head.appendChild(s); }); }
+let pdfReady=null;
+function loadPdfJs(){
+  if(!pdfReady) pdfReady=(async()=>{ await loadScript(PDFJS+'pdf.min.js'); await loadScript(PDFJS+'pdf.worker.min.js'); window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js'; return window.pdfjsLib; })().catch(e=>{ pdfReady=null; throw e; });
+  return pdfReady;
+}
+async function addPdf(f){
+  let lib; try{ lib=await loadPdfJs(); }catch(e){ impMsg('The PDF reader did not load. Check your connection and add the PDF again.'); return; }
+  let doc; try{ doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise; }catch(e){ impMsg(f.name+' could not be opened as a PDF.'); return; }
+  const n=Math.min(doc.numPages,80), added=[], short=f.name.replace(/\.pdf$/i,'').slice(0,18);
+  for(let p=1;p<=n;p++){
+    busy('Opening '+f.name+': page '+p+' of '+n);
+    const page=await doc.getPage(p);
+    let text=''; try{ const tc=await page.getTextContent(); text=tc.items.map(i=>(i.str||'')+(i.hasEOL?'\n':' ')).join('').replace(/[ \t]+/g,' ').trim(); }catch(e){}
+    const v1=page.getViewport({scale:1}); const vp=page.getViewport({scale:180/v1.width});
+    const cv=document.createElement('canvas'); cv.width=Math.ceil(vp.width); cv.height=Math.ceil(vp.height);
+    await page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+    added.push({kind:'pdf',doc,page:p,label:short+' · p'+p,text,thumb:cv.toDataURL('image/jpeg',.7),sel:false,hit:KW.test(text)});
+  }
+  busy('');
+  let slots=maxImgs()-selCount();
+  const hits=added.filter(a=>a.hit);
+  (hits.length?hits:added.slice(0,3)).forEach(a=>{ if(slots>0){ a.sel=true; slots--; } });
+  items.push(...added);
+  if(doc.numPages>80) impMsg('Only the first 80 pages are shown. Split the PDF if the speed table is further in.');
+  else if(hits.length) impMsg('Pages that mention averages or speeds are selected. Change the selection if needed.',true);
+}
+$('impFile').addEventListener('change',async e=>{
+  const files=[...e.target.files]; e.target.value=''; impMsg('');
+  for(const f of files){
+    if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){ await addPdf(f); continue; }
+    if(!imgLimits){ impMsg('Photos cannot be sent to Claude from this view. Use a PDF with selectable text, or paste the text.'); continue; }
+    if(!imgLimits.mediaTypes.includes(f.type)){ impMsg(f.name+' is not a JPEG, PNG, WebP or GIF. Save the photo in one of those formats and add it again.'); continue; }
+    if(f.size>imgLimits.maxInputBytes){ impMsg(f.name+' is too large. Use a smaller photo.'); continue; }
+    items.push({kind:'img',blob:f,label:f.name,thumb:URL.createObjectURL(f),sel:selCount()<maxImgs()});
+  }
+  renderThumbs();
+});
+$('bPaste').addEventListener('click',()=>{ const t=$('impText'); t.hidden=!t.hidden; $('bPaste').setAttribute('aria-expanded',!t.hidden); if(!t.hidden) t.focus(); renderThumbs(); });
+$('impText').addEventListener('input',renderThumbs);
+$('bImpClear').addEventListener('click',()=>{ items.forEach(i=>{ if(i.kind==='img') URL.revokeObjectURL(i.thumb); }); items=[]; impMsg(''); renderThumbs(); });
+function renderThumbs(){
+  const box=$('thumbs'); box.textContent='';
+  items.forEach(it=>{
+    const b=document.createElement('button'); b.type='button'; b.className='thumb'; b.setAttribute('aria-pressed',it.sel);
+    const im=document.createElement('img'); im.src=it.thumb; im.alt=''; const s=document.createElement('span'); s.textContent=it.label;
+    b.append(im,s); if(it.hit){ const em=document.createElement('em'); em.textContent='Mentions speeds'; b.append(em); }
+    b.addEventListener('click',()=>{ if(!it.sel && selCount()>=maxImgs()){ impMsg('Claude can look at '+maxImgs()+' pages at a time. Deselect one first.'); return; } it.sel=!it.sel; renderThumbs(); });
+    box.appendChild(b);
+  });
+  const n=selCount(), pasted=$('impText').value.trim() && !$('impText').hidden;
+  $('bImpClear').hidden=!items.length;
+  $('impInfo').textContent = items.length ? n+' of '+items.length+' selected'+(imgLimits?' · up to '+maxImgs()+' per read':'') : '';
+  $('bRead').disabled = !(n||pasted) || !!ctl;
+}
+async function renderPage(it){
+  const page=await it.doc.getPage(it.page); const v1=page.getViewport({scale:1});
+  const vp=page.getViewport({scale:Math.min(2000/v1.width,3)});
+  const cv=document.createElement('canvas'); cv.width=Math.ceil(vp.width); cv.height=Math.ceil(vp.height);
+  const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height);
+  await page.render({canvasContext:cx,viewport:vp}).promise;
+  return await new Promise(r=>cv.toBlob(r,'image/jpeg',.9));
+}
+const PROMPT=`You are reading a regularity rally road book for a navigator. Extract the set average speed table for every regularity section you can find.
+Reply with only JSON of this shape:
+{"sections":[{"name":string,"unit":"mi"|"km","length":number|null,"start_time":"HH:MM:SS"|null,"speeds":[{"at":number,"speed":number,"source":string}],"notes":string}],"warnings":[string]}
+Rules:
+- "at" is the distance from the start of that regularity section where the average begins, in the road book's own unit. The first entry is at 0.
+- "speed" is the set average: mph when unit is "mi", km/h when unit is "km". Never convert units.
+- If the road book gives a time-at-distance schedule instead of speeds, work out the average between rows, add an entry wherever it changes, and say so in notes.
+- If speed changes are tied to instruction or tulip numbers, use the distance printed for that instruction.
+- If the road book only gives cumulative distances from an earlier point, subtract the regularity start distance and add a warning saying you did.
+- "length" is the distance to the regularity finish (or end of section) if printed, else null. "start_time" only if a due start time is printed for that section, else null.
+- "source" quotes a few words of where you read each row, e.g. "Tulip 14, 3.42: SC 24 mph".
+- Any figure you are unsure of: give your best reading and add a warning naming where it is.
+- If there is no speed table, reply {"sections":[],"warnings":["<what the pages show instead>"]}.`;
+async function readBook(){
+  const sel=items.filter(i=>i.sel); const pasted=$('impText').hidden?'':$('impText').value.trim();
+  if(!sel.length && !pasted) return;
+  ctl=new AbortController(); const myCtl=ctl; renderThumbs(); impMsg(''); $('draft').hidden=true;
+  $('bStopRead').hidden=false; const t0=Date.now();
+  const timer=setInterval(()=>busy('Reading the road book… '+Math.round((Date.now()-t0)/1000)+' s'),1000);
+  busy('Preparing pages…');
+  try{
+    const images=[]; let text='';
+    for(const it of sel){
+      if(it.kind==='pdf'){ if(it.text) text+='\n--- '+it.label+' ---\n'+it.text+'\n'; if(imgLimits) images.push(await renderPage(it)); }
+      else images.push(it.blob);
+      if(myCtl.signal.aborted) return;
+    }
+    busy('Reading the road book…');
+    let prompt=PROMPT;
+    if(images.length) prompt+='\n\nThe '+images.length+' attached image(s) are photos or pages of the road book.';
+    if(text) prompt+='\n\nText extracted from the selected PDF pages (its layout may be jumbled; where it disagrees with the images, trust the images):\n'+text.slice(0,60000);
+    if(pasted) prompt+='\n\nText pasted by the navigator:\n'+pasted.slice(0,40000);
+    const opts={signal:myCtl.signal, modelTier:'default'}; if(images.length) opts.images=images;
+    const res=await sampleFn.json(prompt,opts);
+    showDraft(normalise(res));
+  }catch(e){
+    const c=e&&e.code;
+    const copy={
+      cancelled:'', prompt_too_large:'Too much at once. Select fewer pages.',
+      images_unavailable:'Images cannot be sent from this view. Paste the text, or use a PDF with selectable text.',
+      image_rejected:'One of the images was rejected. Try a JPEG or PNG under 20 MB.',
+      session_expired:'Sign in to Claude again, then try again.',
+      refused:'Claude declined to read these pages. Try different pages or paste the text.',
+      invalid_json:'No speed table came back from these pages. Select only the pages with the averages and try again.',
+      empty_completion:'No speed table came back from these pages. Select only the pages with the averages and try again.'
+    };
+    let m = c in copy ? copy[c]
+      : c==='rate_limited' ? (e.reason==='usage_limit'?'You have reached your Claude usage limit. Try again later or type the table in below.':'Too many requests just now. Wait a minute, then try again.')
+      : ['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed'].includes(c) ? 'Claude is not available to this page, so the road book cannot be read here. You can still type the speed table in below.'
+      : 'The read was interrupted. Try again.';
+    impMsg(m);
+  }finally{
+    clearInterval(timer); busy(''); $('bStopRead').hidden=true; if(ctl===myCtl) ctl=null; renderThumbs();
+  }
+}
+$('bRead').addEventListener('click',readBook);
+$('bStopRead').addEventListener('click',()=>{ ctl?.abort(); });
+
+function parseHms(s){ const m=/^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?$/.exec(String(s||'').trim()); if(!m) return null; const h=+m[1],mi=+m[2],se=+(m[3]||0); return h<24&&mi<60&&se<60?h*3600+mi*60+se:null; }
+function normalise(res){
+  const out={sections:[],warnings:Array.isArray(res?.warnings)?res.warnings.map(w=>String(w)).slice(0,12):[]};
+  (Array.isArray(res?.sections)?res.sections:[]).forEach(sec=>{
+    const unit=sec?.unit==='km'?'km':sec?.unit==='mi'?'mi':S.unit;
+    let rows=(Array.isArray(sec?.speeds)?sec.speeds:[]).map(r=>({at:Number(r?.at),v:Number(r?.speed??r?.v),src:String(r?.source||'').slice(0,120)}))
+      .filter(r=>isFinite(r.at)&&r.at>=0&&isFinite(r.v)&&r.v>0&&r.v<300).sort((a,b)=>a.at-b.at);
+    rows=rows.filter((r,i)=>!(rows[i+1]&&Math.abs(rows[i+1].at-r.at)<1e-6));
+    if(!rows.length) return;
+    const w=[];
+    if(rows[0].at>0){ w.push('No average was given from 0.00. The first one found ('+fv(rows[0].v)+' at '+fd(rows[0].at)+') is used from the start.'); rows[0].at=0; }
+    let length=Number(sec?.length); if(!(length>0)) length=null;
+    if(length && length<=rows[rows.length-1].at){ w.push('The length is shorter than the last speed change. Check it.'); }
+    const start=sec?.start_time?parseHms(sec.start_time):null;
+    out.sections.push({name:String(sec?.name||'Section').slice(0,40),unit,length,start,rows,notes:String(sec?.notes||'').slice(0,400),w});
+  });
+  return out;
+}
+function showDraft(d){
+  draftData=d;
+  if(!d.sections.length){ impMsg('No speed table found. '+(d.warnings[0]||'Select the pages with the averages on and try again.')); return; }
+  const sel=$('dSel'); sel.textContent='';
+  d.sections.forEach((s,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=s.name+' · '+s.rows.length+' average'+(s.rows.length>1?'s':''); sel.appendChild(o); });
+  $('dSelRow').hidden=d.sections.length<2;
+  fillDraft(0); $('draft').hidden=false;
+  impMsg('Found '+d.sections.length+' section'+(d.sections.length>1?'s':'')+'. Check every row against the road book.',true);
+  $('draft').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function fillDraft(i){
+  const s=draftData.sections[i];
+  $('dName').value=s.name; $('dUnit').value=s.unit; $('dLen').value=s.length?fd(s.length):''; $('dStart').value=s.start!=null?fmtSod(s.start):'';
+  drawDraftRows(s);
+  $('dNotes').textContent=s.notes;
+  const ul=$('dWarn'); ul.textContent='';
+  [...s.w, ...(s.length?[]:['No section length was found. Enter it above.']), ...draftData.warnings].forEach(t=>{ const li=document.createElement('li'); li.textContent=t; ul.appendChild(li); });
+}
+function drawDraftRows(s){
+  const tb=$('dRows'); tb.textContent=''; const u=UI[$('dUnit').value];
+  s.rows.forEach(r=>{ const tr=document.createElement('tr');
+    [fd(r.at)+' '+u.d, fv(r.v)+' '+u.v, r.src||'–'].forEach((v,k)=>{ const td=document.createElement('td'); td.textContent=v; if(k===2) td.className='src'; tr.appendChild(td); });
+    tb.appendChild(tr); });
+}
+$('dSel').addEventListener('change',()=>fillDraft(+$('dSel').value));
+$('dUnit').addEventListener('change',()=>drawDraftRows(draftData.sections[+$('dSel').value||0]));
+$('bDiscard').addEventListener('click',()=>{ $('draft').hidden=true; draftData=null; impMsg(''); });
+$('bUse').addEventListener('click',()=>{
+  const s=draftData.sections[+$('dSel').value||0];
+  const len=parseFloat($('dLen').value.replace(',','.'));
+  if(!(len>0)){ impMsg('Enter the section length before using it.'); $('dLen').focus(); return; }
+  const st=parseHms($('dStart').value);
+  S={sample:false,name:$('dName').value.trim()||s.name,unit:$('dUnit').value,length:len,
+     startMode:st!=null?'scheduled':'manual',startSec:st!=null?st:S.startSec,manualStart:null,
+     speeds:s.rows.map(r=>({at:r.at,v:r.v})),cal:S.cal,offset:S.offset,interval:0.1,checks:[]};
+  save(); renderAll(); renderSetup();
+  $('draft').hidden=true; draftData=null; impMsg('Section loaded. Your calibration and clock settings were kept.',true);
+  toast('Section loaded. Check each speed against the road book before the start.');
+});
+
+function renderStatic(){ $('secName').textContent=(S.name||'Regularity').toUpperCase(); $('pillSample').hidden=!S.sample; }
+function renderAll(){ renderStatic(); renderResult(); renderHist(); tick(); }
+renderAll();
+setInterval(()=>{ if(view==='table') renderTable(); }, 5000);
+})();
+</script>
+
+</body>
+</html>
